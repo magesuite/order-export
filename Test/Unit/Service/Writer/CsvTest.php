@@ -28,6 +28,43 @@ class CsvTest extends \PHPUnit\Framework\TestCase
         $this->assertEquals($expectedResult, $writeResult);
     }
 
+    public function testHeadersMatchRowKeysAndTelephoneValues()
+    {
+        $orders = $this->getOrderData();
+        $orders[0]['order']['billing']['telephone'] = '0611223344';
+        $orders[0]['order']['shipping']['telephone'] = '0699887766';
+
+        $this->writer->openFile(__DIR__ . '/write_test.csv');
+        $this->writer->write($orders);
+        $this->writer->closeFile();
+
+        $stream = fopen(__DIR__ . '/write_test.csv', 'r');
+        try {
+            $headers = fgetcsv($stream, 0, ',', '"', '\\');
+            $this->assertSame($this->writer->getColumns(), $headers);
+            $this->assertSame(
+                array_keys($this->writer->getLine($orders[0], $orders[0]['items'][0])),
+                $headers
+            );
+            $this->assertCount(31, $headers);
+
+            foreach ($orders[0]['items'] as $item) {
+                $row = fgetcsv($stream, 0, ',', '"', '\\');
+                $this->assertCount(31, $row);
+                $this->assertSame(
+                    array_map('strval', array_values($this->writer->getLine($orders[0], $item))),
+                    $row
+                );
+                $values = array_combine($headers, $row);
+                $this->assertSame('0611223344', $values['BillingTelephone']);
+                $this->assertSame('0699887766', $values['ShippingTelephone']);
+            }
+            $this->assertFalse(fgetcsv($stream, 0, ',', '"', '\\'));
+        } finally {
+            fclose($stream);
+        }
+    }
+
     public function tearDown(): void
     {
         if (!file_exists(__DIR__ . '/write_test.csv')) {
